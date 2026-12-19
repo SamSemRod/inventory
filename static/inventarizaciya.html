@@ -200,7 +200,7 @@ function renderList() {
 
 function openItem(key) {
   const it = find(key); if (!it) return;
-  currentKey = key; hideAll(); show('editor');
+  currentKey = key; hideAll(); $('searchRow').classList.add('hidden'); show('editor');
   const e = eff(it); draft = {found: e.found, wo: e.wo};
   $('ed-name').textContent = it.name;
   $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
