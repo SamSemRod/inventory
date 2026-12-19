@@ -186,7 +186,7 @@ function renderList() {
     if (e.wo) { const b = document.createElement('span'); b.className='badge wo'; b.textContent='+'; top.appendChild(b); }
     div.appendChild(top);
     const sub = document.createElement('div'); sub.className='muted'; sub.style.fontSize='13px';
-    sub.textContent = `${i.inv || 'без номера'}${i.date ? ' · '+i.date : ''}${i.rec && i.rec.loc ? ' · '+i.rec.loc : ''}`;
+    sub.textContent = `${i.inv || 'без номера'} · ${i.branch}${i.date ? ' · '+i.date : ''}${i.rec && i.rec.loc ? ' · '+i.rec.loc : ''}`;
     div.appendChild(sub);
     div.addEventListener('click', () => openItem(i.key));
     list.appendChild(div);
@@ -203,7 +203,7 @@ function openItem(key) {
   currentKey = key; hideAll(); $('searchRow').classList.add('hidden'); show('editor');
   const e = eff(it); draft = {found: e.found, wo: e.wo};
   $('ed-name').textContent = it.name;
-  $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
+  $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + ` · ${it.branch}` + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
   $('ed-prev').textContent = (it.prevLoc ? `Прошлый год: ${it.prevLoc}` : '') + (it.wo ? ' · в прошлом году отмечено к списанию' : '') + (!it.rec && isDone(it) ? ' · уже проверено в прошлом году' : '');
   $('ed-loc').value = it.rec ? it.rec.loc : ''; $('ed-com').value = it.rec ? it.rec.comment : '';
   refreshEditorMeta();

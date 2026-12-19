@@ -9,8 +9,8 @@
 ## Структура
 
 - `app.py` — сервер (Flask), API и экспорт в Excel
-- `seed.py` — загрузка позиций из `items.json` в базу (повторный запуск безопасен)
-- `items.json` — исходные позиции; **в репозиторий не входит** (персональные данные), лежит только на сервере
+- `seed.py` — загрузка позиций из `items.json` в базу (повторный запуск безопасен; у существующих позиций обновляет филиал)
+- `items.json` — исходные позиции с филиалом (`branch`); **в репозиторий не входит** (персональные данные), лежит только на сервере
 - `static/inventarizaciya.html` — страница приложения
 - `static/icon.svg`, `static/apple-touch-icon.png` — иконки раздела
 - `inventory.service` — systemd-юнит (gunicorn на `127.0.0.1:8010`)
@@ -39,6 +39,15 @@ ssh vps 'cd /opt/inventory && git pull --ff-only && systemctl restart inventory'
 ssh vps 'cd /opt/inventory && ./venv/bin/pip install -r requirements.txt && systemctl restart inventory'
 ```
 
+Если менялся `items.json` — скопировать его в `/opt/inventory/` и перезалить филиалы:
+
+```bash
+scp items.json vps:/opt/inventory/items.json
+ssh vps 'chown www-data:www-data /opt/inventory/items.json && chmod 600 /opt/inventory/items.json && cd /opt/inventory && sudo -u www-data INV_DB=/opt/inventory/data/inventory.db ./venv/bin/python seed.py && systemctl restart inventory'
+```
+
+Миграция схемы БД (колонка `branch`) выполняется автоматически при запуске приложения и `seed.py`; существующие отметки не затрагиваются.
+
 ## Первичная установка (Ubuntu 20.04+)
 
 ```bash
@@ -48,7 +57,7 @@ cd /opt && git clone https://github.com/SamSemRod/inventory.git
 cd /opt/inventory && python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 mkdir -p data backups
 chown -R www-data:www-data /opt/inventory
-sudo -u www-data ./venv/bin/python seed.py
+sudo -u www-data INV_DB=/opt/inventory/data/inventory.db ./venv/bin/python seed.py
 
 cp inventory.service /etc/systemd/system/ && systemctl enable --now inventory
 cp samsemrod-inventory.conf /etc/apache2/sites-available/ && a2ensite samsemrod-inventory && systemctl reload apache2
