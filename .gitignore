@@ -1,0 +1,8 @@
+venv/
+data/
+backups/
+__pycache__/
+*.pyc
+items.json
+*.xlsx
+*.db

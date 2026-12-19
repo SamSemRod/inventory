@@ -1,0 +1,60 @@
+# Инвентаризация (samsemrod.ru/inventory/)
+
+Веб-приложение для инвентаризации оборудования: общая база (Flask + SQLite),
+страница для телефона/браузера, экспорт в Excel.
+
+- Сайт: https://samsemrod.ru/
+- Приложение: https://samsemrod.ru/inventory/
+- Экспорт: https://samsemrod.ru/inventory/api/export
+
+## Структура
+
+- `app.py` — сервер (Flask), API и экспорт в Excel
+- `seed.py` — загрузка позиций из `items.json` в базу (повторный запуск безопасен)
+- `items.json` — исходные позиции; **в репозиторий не входит** (персональные данные), лежит только на сервере
+- `static/inventarizaciya.html` — страница приложения
+- `static/icon.svg`, `static/apple-touch-icon.png` — иконки раздела
+- `inventory.service` — systemd-юнит (gunicorn на `127.0.0.1:8010`)
+- `samsemrod-inventory.conf` — конфиг Apache для домена: лендинг в `/`, приложение в `/inventory/`
+
+## Сервер
+
+- `/opt/inventory` — git-репозиторий с кодом; рядом (не в git): `venv/`, `items.json`, `data/inventory.db`, `backups/`
+- Сервис: `systemctl status inventory`
+- Логи: `journalctl -u inventory`
+- Apache: `/etc/apache2/sites-available/samsemrod-inventory.conf`
+- Бэкап БД: cron `/etc/cron.d/inventory-backup`, копии в `/opt/inventory/backups/`
+
+## Как обновить
+
+1. Внести изменения в репозиторий и запушить в `main`.
+2. На сервере:
+
+```bash
+ssh vps 'cd /opt/inventory && git pull --ff-only && systemctl restart inventory'
+```
+
+Если менялись зависимости (`requirements.txt`) или конфиги:
+
+```bash
+ssh vps 'cd /opt/inventory && ./venv/bin/pip install -r requirements.txt && systemctl restart inventory'
+```
+
+## Первичная установка (Ubuntu 20.04+)
+
+```bash
+apt install -y python3-venv apache2
+cd /opt && git clone https://github.com/SamSemRod/inventory.git
+# положить items.json в /opt/inventory/
+cd /opt/inventory && python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
+mkdir -p data backups
+chown -R www-data:www-data /opt/inventory
+sudo -u www-data ./venv/bin/python seed.py
+
+cp inventory.service /etc/systemd/system/ && systemctl enable --now inventory
+cp samsemrod-inventory.conf /etc/apache2/sites-available/ && a2ensite samsemrod-inventory && systemctl reload apache2
+```
+
+Домен проксируется Cloudflare в режиме Flexible, поэтому порт 80 в Apache тоже
+отдаёт приложение (без редиректа на HTTPS — иначе получается петля). Подробнее
+в комментарии в `samsemrod-inventory.conf`.

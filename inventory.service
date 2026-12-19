@@ -1,0 +1,13 @@
+[Unit]
+Description=Инвентаризация (Flask + SQLite)
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/inventory
+Environment=INV_DB=/opt/inventory/data/inventory.db
+ExecStart=/opt/inventory/venv/bin/gunicorn -w 2 -b 127.0.0.1:8010 app:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
