@@ -1,9 +1,8 @@
-# Инвентаризация (samsemrod.ru/inventory/)
+# Инвентаризация (/inventory/)
 
 Веб-приложение для инвентаризации оборудования: общая база (Flask + SQLite),
 страница для телефона/браузера, экспорт в Excel.
 
-- Сайт: https://samsemrod.ru/
 - Приложение: https://samsemrod.ru/inventory/
 - Экспорт: https://samsemrod.ru/inventory/api/export
 
@@ -15,7 +14,7 @@
 - `static/inventarizaciya.html` — страница приложения
 - `static/icon.svg`, `static/apple-touch-icon.png` — иконки раздела
 - `inventory.service` — systemd-юнит (gunicorn на `127.0.0.1:8010`)
-- `samsemrod-inventory.conf` — конфиг Apache для домена: лендинг в `/`, приложение в `/inventory/`
+- `samsemrod-inventory.conf` — конфиг Apache: приложение по пути `/inventory/`
 
 ## Сервер
 
