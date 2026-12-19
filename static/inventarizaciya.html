@@ -46,7 +46,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 </style>
 </head>
 <body>
-<header>
+<header id="hdr">
   <h1><span>Инвентаризация</span><span class="sync" id="sync"></span></h1>
   <div class="row" id="searchRow">
     <input id="q" type="search" autocomplete="off" placeholder="Инв. номер или название" aria-label="Поиск">
@@ -160,7 +160,7 @@ function isDone(it) {
 }
 const find = key => ITEMS.find(i => i.key === key);
 
-function hideAll(){ ['editor','notfound'].forEach(x => $(x).classList.add('hidden')); $('searchRow').classList.remove('hidden'); }
+function hideAll(){ ['editor','notfound'].forEach(x => $(x).classList.add('hidden')); $('hdr').classList.remove('hidden'); }
 function show(id){ $(id).classList.remove('hidden'); }
 
 function renderList() {
@@ -200,7 +200,7 @@ function renderList() {
 
 function openItem(key) {
   const it = find(key); if (!it) return;
-  currentKey = key; hideAll(); $('searchRow').classList.add('hidden'); show('editor');
+  currentKey = key; hideAll(); $('hdr').classList.add('hidden'); show('editor');
   const e = eff(it); draft = {found: e.found, wo: e.wo};
   $('ed-name').textContent = it.name;
   $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + ` · ${it.branch}` + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
@@ -248,7 +248,7 @@ $('ed-del').onclick = () => withBusy(async () => {
 });
 
 function openNew(prefInv) {
-  hideAll(); $('searchRow').classList.add('hidden'); show('notfound'); currentKey = null;
+  hideAll(); $('hdr').classList.add('hidden'); show('notfound'); currentKey = null;
   $('nf-text').textContent = prefInv ? `Номер ${prefInv} не найден в списке. Добавить как новую позицию?` : 'Новая позиция вне списка.';
   $('nf-inv').value = prefInv || ''; $('nf-name').value = ''; $('nf-date').value = ''; $('nf-loc').value = ''; $('nf-com').value = '';
   $('notfound').scrollIntoView({behavior:'smooth', block:'start'});
