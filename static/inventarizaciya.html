@@ -38,8 +38,8 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;z-index:6}
 .bar button{flex:1}
 .hidden{display:none!important}
-.tabs{display:flex;gap:6px;margin-top:8px}
-.tabs button{flex:1;padding:8px;min-height:38px;font-size:14px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.tabs button{padding:8px;min-height:38px;font-size:13px}
 .tabs button[aria-selected="true"]{background:var(--accent);color:#fff}
 .msg{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
 .msg.show{opacity:1}
@@ -55,6 +55,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
   <div class="tabs" role="tablist">
     <button data-f="all" aria-selected="true" role="tab">Все</button>
     <button data-f="done" role="tab">Проверено</button>
+    <button data-f="prev" role="tab">Проверено в прошлом году</button>
     <button data-f="todo" role="tab">Не проверено</button>
   </div>
 </header>
@@ -166,10 +167,13 @@ function eff(it) {
   if (it.rec) return {found: it.rec.found, wo: it.rec.wo, own: true};
   return {found: !!it.prevLoc && !it.wo, wo: !!it.wo, own: false};
 }
-function isDone(it) {
-  if (it.rec) return !!(it.rec.found || it.rec.wo || it.rec.loc || it.rec.comment);
-  return !!(it.wo || it.prevLoc);
+function isNow(it) {
+  return !!it.rec && !!(it.rec.found || it.rec.wo || it.rec.loc || it.rec.comment);
 }
+function isPrev(it) {
+  return !isNow(it) && !!(it.wo || it.prevLoc);
+}
+function isDone(it) { return isNow(it) || isPrev(it); }
 const find = key => ITEMS.find(i => i.key === key);
 
 function hideAll(){ ['editor','notfound'].forEach(x => $(x).classList.add('hidden')); $('hdr').classList.remove('hidden'); }
@@ -179,14 +183,14 @@ function renderList() {
   const q = norm($('q').value);
   const all = ITEMS;
   const items = all.filter(i => {
-    const d = isDone(i);
-    if (filter==='done' && !d) return false;
-    if (filter==='todo' && d) return false;
+    if (filter==='done' && !isNow(i)) return false;
+    if (filter==='prev' && !isPrev(i)) return false;
+    if (filter==='todo' && isDone(i)) return false;
     if (!q) return true;
     return norm(i.inv).includes(q) || i.name.toLowerCase().includes(q);
   });
-  const done = all.filter(isDone).length;
-  $('counter').textContent = `Проверено ${done} из ${all.length}` + (q ? ` · найдено: ${items.length}` : '');
+  const done = all.filter(isNow).length, prev = all.filter(isPrev).length;
+  $('counter').textContent = `Проверено ${done} из ${all.length}` + (prev ? ` · в прошлом году: ${prev}` : '') + (q ? ` · найдено: ${items.length}` : '');
   const list = $('list'); list.textContent = '';
   items.slice(0, 300).forEach(i => {
     const e = eff(i);
@@ -216,7 +220,7 @@ function openItem(key) {
   const e = eff(it); draft = {found: e.found, wo: e.wo};
   $('ed-name').textContent = it.name;
   $('ed-branch').value = it.branch;
-  $('ed-prev').textContent = (it.prevLoc ? `Прошлый год: ${it.prevLoc}` : '') + (it.wo ? ' · в прошлом году отмечено к списанию' : '') + (!it.rec && isDone(it) ? ' · уже проверено в прошлом году' : '');
+  $('ed-prev').textContent = (it.prevLoc ? `Прошлый год: ${it.prevLoc}` : '') + (it.wo ? ' · в прошлом году отмечено к списанию' : '') + (isPrev(it) ? ' · уже проверено в прошлом году' : '');
   $('ed-loc').value = it.rec ? it.rec.loc : ''; $('ed-com').value = it.rec ? it.rec.comment : '';
   refreshEditorMeta();
   paintDraft();
