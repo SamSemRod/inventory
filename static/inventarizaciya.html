@@ -17,7 +17,7 @@ header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--card);b
 h1{font-size:18px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
 .sync{font-size:12px;color:var(--muted);font-weight:400}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%}
+input,textarea,select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%}
 textarea{min-height:70px;resize:vertical}
 button{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--chip);color:var(--text);cursor:pointer;min-height:44px}
 button.primary{background:var(--accent);color:#fff}
@@ -72,6 +72,16 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
     <div class="muted" id="ed-prev"></div>
     <div class="muted" id="ed-last"></div>
 
+    <label for="ed-branch">Филиал</label>
+    <select id="ed-branch">
+      <option>Филиал 1</option>
+      <option>Филиал 2</option>
+      <option>Филиал 3</option>
+      <option>Филиал 4</option>
+      <option>БМ</option>
+      <option>не указано</option>
+    </select>
+
     <div class="grid2" style="margin-top:12px">
       <button id="btn-found" class="toggle" aria-pressed="false">Найден</button>
       <button id="btn-wo" class="toggle wo" aria-pressed="false">Списать</button>
@@ -88,6 +98,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
       <button id="ed-save" class="ok">Сохранить</button>
     </div>
     <button id="ed-del" class="danger hidden" style="width:100%;margin-top:8px">Очистить мою отметку</button>
+    <button id="ed-remove" class="danger" style="width:100%;margin-top:8px">Удалить позицию</button>
   </section>
 
   <section id="notfound" class="card hidden">
@@ -124,6 +135,7 @@ let ITEMS = [];          // все позиции с отметками с се�
 let filter = 'all', currentKey = null, draft = null, busy = false;
 const $ = id => document.getElementById(id);
 const norm = s => String(s||'').trim().replace(/^0+/, '').toLowerCase();
+const todayMsk = () => new Date().toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'});
 const msg = t => { const m=$('msg'); m.textContent=t; m.classList.add('show'); setTimeout(()=>m.classList.remove('show'),1800); };
 
 // имя хранится только на этом телефоне: им подписываются ваши отметки
@@ -203,7 +215,7 @@ function openItem(key) {
   currentKey = key; hideAll(); $('hdr').classList.add('hidden'); show('editor');
   const e = eff(it); draft = {found: e.found, wo: e.wo};
   $('ed-name').textContent = it.name;
-  $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + ` · ${it.branch}` + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
+  $('ed-branch').value = it.branch;
   $('ed-prev').textContent = (it.prevLoc ? `Прошлый год: ${it.prevLoc}` : '') + (it.wo ? ' · в прошлом году отмечено к списанию' : '') + (!it.rec && isDone(it) ? ' · уже проверено в прошлом году' : '');
   $('ed-loc').value = it.rec ? it.rec.loc : ''; $('ed-com').value = it.rec ? it.rec.comment : '';
   refreshEditorMeta();
@@ -212,6 +224,7 @@ function openItem(key) {
 }
 function refreshEditorMeta() {
   const it = find(currentKey); if (!it) return;
+  $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + ` · ${it.branch}` + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
   $('ed-del').classList.toggle('hidden', !it.rec);
   $('ed-last').textContent = it.rec && it.rec.by ? `Последнее изменение: ${it.rec.by}, ${new Date(it.rec.ts).toLocaleString('ru-RU')}` : '';
 }
@@ -246,11 +259,28 @@ $('ed-del').onclick = () => withBusy(async () => {
   await api('DELETE', '/records/' + encodeURIComponent(currentKey));
   hideAll(); currentKey = null; await load(); msg('Отметка очищена');
 });
+$('ed-branch').onchange = async () => {
+  const it = find(currentKey); if (!it) return;
+  const branch = $('ed-branch').value, prev = it.branch;
+  try {
+    await api('PATCH', '/items/' + encodeURIComponent(currentKey), {branch, by: who()});
+    it.branch = branch; refreshEditorMeta(); renderList(); msg('Филиал сохранён');
+  } catch (e) {
+    $('ed-branch').value = prev; msg('Не удалось сохранить филиал');
+  }
+};
+$('ed-remove').onclick = () => {
+  if (!confirm('Удалить позицию? Отметки тоже удалятся')) return;
+  withBusy(async () => {
+    await api('DELETE', '/items/' + encodeURIComponent(currentKey));
+    hideAll(); currentKey = null; await load(); msg('Позиция удалена');
+  });
+};
 
 function openNew(prefInv) {
   hideAll(); $('hdr').classList.add('hidden'); show('notfound'); currentKey = null;
   $('nf-text').textContent = prefInv ? `Номер ${prefInv} не найден в списке. Добавить как новую позицию?` : 'Новая позиция вне списка.';
-  $('nf-inv').value = prefInv || ''; $('nf-name').value = ''; $('nf-date').value = ''; $('nf-loc').value = ''; $('nf-com').value = '';
+  $('nf-inv').value = prefInv || ''; $('nf-name').value = ''; $('nf-date').value = todayMsk(); $('nf-loc').value = ''; $('nf-com').value = '';
   $('notfound').scrollIntoView({behavior:'smooth', block:'start'});
 }
 $('nf-cancel').onclick = () => hideAll();

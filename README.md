@@ -11,6 +11,8 @@
 - `app.py` — сервер (Flask), API и экспорт в Excel
 - `seed.py` — загрузка позиций из `items.json` в базу (повторный запуск безопасен; у существующих позиций обновляет филиал)
 - `items.json` — исходные позиции с филиалом (`branch`); **в репозиторий не входит** (персональные данные), лежит только на сервере
+- `cleanup_before_today.py` — одноразовая очистка старых отметок (`records`), запускать вручную с `--apply`
+- `import_friday.py` — одноразовый импорт отметок за пятницу 18.12.2026 (список в скрипте), запускать вручную с `--apply`
 - `static/inventarizaciya.html` — страница приложения
 - `static/icon.svg`, `static/apple-touch-icon.png` — иконки раздела
 - `inventory.service` — systemd-юнит (gunicorn на `127.0.0.1:8010`)
@@ -47,6 +49,15 @@ ssh vps 'chown www-data:www-data /opt/inventory/items.json && chmod 600 /opt/inv
 ```
 
 Миграция схемы БД (колонка `branch`) выполняется автоматически при запуске приложения и `seed.py`; существующие отметки не затрагиваются.
+
+## API
+
+- `GET /api/items` — активные позиции (удалённые скрыты) с отметками
+- `POST /api/items` — новая позиция; пустая `date` заменяется сегодняшней (Europe/Moscow)
+- `PATCH /api/items/<key>` — `{"branch": "..."}` из списка филиалов, изменение пишется в `item_log`
+- `DELETE /api/items/<key>` — мягкое удаление (`items.deleted_at`), отметка из `records` удаляется
+- `PUT /api/records/<key>`, `DELETE /api/records/<key>` — отметка позиции
+- `GET /api/export` — Excel без удалённых позиций, колонка «Филиал»
 
 ## Первичная установка (Ubuntu 20.04+)
 

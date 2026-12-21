@@ -12,14 +12,21 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
   key TEXT PRIMARY KEY, inv TEXT, name TEXT NOT NULL, date TEXT, cost REAL,
   prev_loc TEXT, wo INTEGER DEFAULT 0, src TEXT, added INTEGER DEFAULT 0,
-  branch TEXT DEFAULT 'не указано'
+  branch TEXT DEFAULT 'не указано', deleted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS records (
   key TEXT PRIMARY KEY REFERENCES items(key) ON DELETE CASCADE,
   found INTEGER DEFAULT 0, wo INTEGER DEFAULT 0, loc TEXT, comment TEXT,
   by_name TEXT, ts TEXT
 );
+CREATE TABLE IF NOT EXISTS item_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT, field TEXT, old TEXT, new TEXT, by_name TEXT, ts TEXT
+);
 """
+
+BRANCHES = ['Филиал 1', 'Филиал 2', 'Филиал 3', 'Филиал 4', 'БМ', 'не указано']
+MSK = datetime.timezone(datetime.timedelta(hours=3))
 
 def db():
     if 'db' not in g:
@@ -38,10 +45,15 @@ def init_db():
     cols = [r[1] for r in c.execute('PRAGMA table_info(items)')]
     if 'branch' not in cols:  # миграция существующей базы
         c.execute("ALTER TABLE items ADD COLUMN branch TEXT DEFAULT 'не указано'")
+    if 'deleted_at' not in cols:  # мягкое удаление позиций
+        c.execute("ALTER TABLE items ADD COLUMN deleted_at TEXT")
     c.commit(); c.close()
 
 def now():
     return datetime.datetime.now().isoformat(timespec='seconds')
+
+def today_msk():
+    return datetime.datetime.now(MSK).strftime('%d.%m.%Y')
 
 def item_row(r):
     rec = None
@@ -55,6 +67,7 @@ def item_row(r):
 SELECT_ITEMS = """
 SELECT i.*, r.found, r.wo AS rwo, r.loc, r.comment, r.by_name, r.ts
 FROM items i LEFT JOIN records r ON r.key = i.key
+WHERE i.deleted_at IS NULL
 ORDER BY i.added, i.rowid
 """
 
@@ -70,14 +83,44 @@ def add_item():
     if not name:
         return jsonify({'error': 'name required'}), 400
     key = 'new-' + datetime.datetime.now().strftime('%Y%m%d%H%M%S%f')
+    date = (d.get('date') or '').strip() or today_msk()
     con = db()
     con.execute("INSERT INTO items(key,inv,name,date,cost,prev_loc,wo,src,added,branch) VALUES(?,?,?,?,?,?,?,?,1,?)",
-                (key, (d.get('inv') or '').strip(), name, (d.get('date') or '').strip(), None, '', 0, 'добавлено вручную',
+                (key, (d.get('inv') or '').strip(), name, date, None, '', 0, 'добавлено вручную',
                  'не указано'))
     con.execute("INSERT INTO records(key,found,wo,loc,comment,by_name,ts) VALUES(?,1,0,?,?,?,?)",
                 (key, (d.get('loc') or '').strip(), (d.get('comment') or '').strip(), (d.get('by') or '').strip(), now()))
     con.commit()
     return jsonify({'key': key}), 201
+
+@app.patch('/api/items/<path:key>')
+def patch_item(key):
+    d = request.get_json(force=True)
+    branch = (d.get('branch') or '').strip()
+    if branch not in BRANCHES:
+        return jsonify({'error': 'unknown branch'}), 400
+    con = db()
+    row = con.execute('SELECT branch FROM items WHERE key=? AND deleted_at IS NULL', (key,)).fetchone()
+    if not row:
+        return jsonify({'error': 'unknown item'}), 404
+    by = (d.get('by') or '').strip()
+    con.execute('UPDATE items SET branch=? WHERE key=?', (branch, key))
+    if (row['branch'] or 'не указано') != branch:
+        con.execute('INSERT INTO item_log(key,field,old,new,by_name,ts) VALUES(?,?,?,?,?,?)',
+                    (key, 'branch', row['branch'] or 'не указано', branch, by, now()))
+    con.commit()
+    return jsonify({'ok': True, 'branch': branch})
+
+@app.delete('/api/items/<path:key>')
+def delete_item(key):
+    con = db()
+    row = con.execute('SELECT 1 FROM items WHERE key=? AND deleted_at IS NULL', (key,)).fetchone()
+    if not row:
+        return jsonify({'error': 'unknown item'}), 404
+    con.execute('UPDATE items SET deleted_at=? WHERE key=?', (now(), key))
+    con.execute('DELETE FROM records WHERE key=?', (key,))
+    con.commit()
+    return jsonify({'ok': True})
 
 @app.put('/api/records/<path:key>')
 def put_record(key):
