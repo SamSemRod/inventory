@@ -43,6 +43,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .tabs button[aria-selected="true"]{background:var(--accent);color:#fff}
 .msg{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
 .msg.show{opacity:1}
+dialog{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card);color:var(--text);width:min(92%,420px)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog h3{margin:0 0 6px;font-size:17px}
+dialog button{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -128,6 +132,12 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
   <button id="exportBtn" class="primary">Экспорт в Excel</button>
   <button id="addBtn">+ Новая позиция</button>
 </div>
+<dialog id="expDlg">
+  <h3>Экспорт в Excel</h3>
+  <button id="expAll" class="primary">Обычный — все позиции</button>
+  <button id="expAcc">Для бухгалтерии — только ведомость</button>
+  <button id="expCancel">Отмена</button>
+</dialog>
 <div id="msg" class="msg"></div>
 
 <script>
@@ -135,7 +145,7 @@ const API = 'api';
 let ITEMS = [];          // все позиции с отметками с сервера
 let filter = 'all', currentKey = null, draft = null, busy = false;
 const $ = id => document.getElementById(id);
-const norm = s => String(s||'').trim().replace(/^0+/, '').toLowerCase();
+const norm = s => String(s||'').trim().toLowerCase();
 const todayMsk = () => new Date().toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'});
 const msg = t => { const m=$('msg'); m.textContent=t; m.classList.add('show'); setTimeout(()=>m.classList.remove('show'),1800); };
 
@@ -302,7 +312,7 @@ function doFind() {
   const exact = ITEMS.find(i => i.inv && norm(i.inv) === n);
   if (exact) { openItem(exact.key); return; }
   renderList();
-  if (/^[\dA-Za-zА-Яа-я-]*\d[\dA-Za-zА-Яа-я-]{3,}$/.test(raw) && !ITEMS.some(i => i.name.toLowerCase().includes(raw.toLowerCase()))) openNew(raw);
+  if (/^[\dA-Za-zА-Яа-я-]*\d[\dA-Za-zА-Яа-я-]{3,}$/.test(raw) && !ITEMS.some(i => norm(i.inv).includes(n) || i.name.toLowerCase().includes(n))) openNew(raw);
 }
 $('findBtn').onclick = doFind;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doFind(); } });
@@ -313,12 +323,16 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   renderList();
 });
 
-$('exportBtn').onclick = () => {
+function downloadExport(scope) {
   const a = document.createElement('a');
-  a.href = API + '/export'; a.download = '';
+  a.href = API + '/export' + (scope ? '?scope=' + scope : ''); a.download = '';
   document.body.appendChild(a); a.click(); a.remove();
   msg('Файл формируется');
-};
+}
+$('exportBtn').onclick = () => $('expDlg').showModal();
+$('expAll').onclick = () => { $('expDlg').close(); downloadExport(''); };
+$('expAcc').onclick = () => { $('expDlg').close(); downloadExport('accounting'); };
+$('expCancel').onclick = () => $('expDlg').close();
 
 // обновление: видно отметки коллег без перезагрузки страницы
 load();

@@ -151,6 +151,9 @@ EXPORT_HEAD = ['№', 'Оборудование', 'Инвентарный ном
 @app.get('/api/export')
 def export():
     rows = db().execute(SELECT_ITEMS).fetchall()
+    accounting = request.args.get('scope') == 'accounting'
+    if accounting:  # для бухгалтерии — только позиции из ведомости
+        rows = [r for r in rows if (r['src'] or '') == 'ведомость']
     wb = Workbook(); ws = wb.active; ws.title = 'Инвентаризация'
     ws.append(EXPORT_HEAD)
     for c in ws[1]:
@@ -175,7 +178,7 @@ def export():
         ws.column_dimensions[ws.cell(1, i).column_letter].width = w
     ws.freeze_panes = 'A2'; ws.auto_filter.ref = ws.dimensions
     buf = io.BytesIO(); wb.save(buf)
-    fname = f"inventarizaciya_{datetime.date.today().isoformat()}.xlsx"
+    fname = ("inventarizaciya_dlya_buhgalterii_" if accounting else "inventarizaciya_") + f"{datetime.date.today().isoformat()}.xlsx"
     return Response(buf.getvalue(), mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     headers={'Content-Disposition': f"attachment; filename*=UTF-8''{fname}"})
 

@@ -57,7 +57,7 @@ ssh vps 'chown www-data:www-data /opt/inventory/items.json && chmod 600 /opt/inv
 - `PATCH /api/items/<key>` — `{"branch": "..."}` из списка филиалов, изменение пишется в `item_log`
 - `DELETE /api/items/<key>` — мягкое удаление (`items.deleted_at`), отметка из `records` удаляется
 - `PUT /api/records/<key>`, `DELETE /api/records/<key>` — отметка позиции
-- `GET /api/export` — Excel без удалённых позиций, колонка «Филиал»
+- `GET /api/export` — Excel без удалённых позиций, колонка «Филиал»; `?scope=accounting` — только позиции из ведомости (без старых списков и добавленных вручную)
 
 ## Первичная установка (Ubuntu 20.04+)
 
