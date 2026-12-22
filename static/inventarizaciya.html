@@ -53,7 +53,7 @@ dialog button{width:100%;margin-top:8px}
 <header id="hdr">
   <h1><span>Инвентаризация</span><span class="sync" id="sync"></span></h1>
   <div class="row" id="searchRow">
-    <input id="q" type="search" autocomplete="off" placeholder="Инв. номер или название" aria-label="Поиск">
+    <input id="q" type="search" autocomplete="off" placeholder="Инв., зав. номер или название" aria-label="Поиск">
     <button id="findBtn" class="primary">Найти</button>
   </div>
   <div class="tabs" role="tablist">
@@ -73,6 +73,7 @@ dialog button{width:100%;margin-top:8px}
   <section id="editor" class="card hidden">
     <div id="ed-status" class="badge">Не отмечено</div>
     <div class="name" id="ed-name"></div>
+    <div class="muted" id="ed-serial"></div>
     <div class="muted" id="ed-meta"></div>
     <div class="muted" id="ed-prev"></div>
     <div class="muted" id="ed-last"></div>
@@ -114,6 +115,8 @@ dialog button{width:100%;margin-top:8px}
       <div><label for="nf-inv">Инв. номер</label><input id="nf-inv" inputmode="numeric"></div>
       <div><label for="nf-date">Дата</label><input id="nf-date" placeholder="ДД.ММ.ГГГГ"></div>
     </div>
+    <label for="nf-serial">Заводской номер</label>
+    <input id="nf-serial" placeholder="если есть">
     <label for="nf-loc">Где находится</label>
     <input id="nf-loc">
     <label for="nf-com">Комментарий</label>
@@ -146,6 +149,20 @@ let ITEMS = [];          // все позиции с отметками с се�
 let filter = 'all', currentKey = null, draft = null, busy = false;
 const $ = id => document.getElementById(id);
 const norm = s => String(s||'').trim().toLowerCase();
+const serialNorm = s => String(s||'').toLowerCase();
+// Ведущие нули важны: «35560» не должен находить «00035560».
+function serialMatch(serial, q) {
+  const s = serialNorm(serial), query = serialNorm(q);
+  if (!query) return false;
+  if (!s.startsWith('0')) return s.includes(query);
+  let from = 0;
+  while (true) {
+    const i = s.indexOf(query, from);
+    if (i < 0) return false;
+    if (i === 0 || !/[0-9]/.test(s[i - 1])) return true;
+    from = i + 1;
+  }
+}
 const todayMsk = () => new Date().toLocaleDateString('ru-RU', {timeZone:'Europe/Moscow'});
 const msg = t => { const m=$('msg'); m.textContent=t; m.classList.add('show'); setTimeout(()=>m.classList.remove('show'),1800); };
 
@@ -190,14 +207,16 @@ function hideAll(){ ['editor','notfound'].forEach(x => $(x).classList.add('hidde
 function show(id){ $(id).classList.remove('hidden'); }
 
 function renderList() {
-  const q = norm($('q').value);
+  const rawQ = $('q').value.trim();
+  const q = norm(rawQ);
   const all = ITEMS;
   const items = all.filter(i => {
     if (filter==='done' && !isNow(i)) return false;
     if (filter==='prev' && !isPrev(i)) return false;
     if (filter==='todo' && isDone(i)) return false;
     if (!q) return true;
-    return norm(i.inv).includes(q) || i.name.toLowerCase().includes(q);
+    return norm(i.inv).includes(q) || i.name.toLowerCase().includes(q) ||
+      (i.serial && serialMatch(i.serial, rawQ));
   });
   const done = all.filter(isNow).length, prev = all.filter(isPrev).length;
   $('counter').textContent = `Проверено ${done} из ${all.length}` + (prev ? ` · в прошлом году: ${prev}` : '') + (q ? ` · найдено: ${items.length}` : '');
@@ -212,7 +231,9 @@ function renderList() {
     if (e.wo) { const b = document.createElement('span'); b.className='badge wo'; b.textContent='+'; top.appendChild(b); }
     div.appendChild(top);
     const sub = document.createElement('div'); sub.className='muted'; sub.style.fontSize='13px';
-    sub.textContent = `${i.inv || 'без номера'} · ${i.branch}${i.date ? ' · '+i.date : ''}${i.rec && i.rec.loc ? ' · '+i.rec.loc : ''}`;
+    const invPart = i.inv ? `инв. ${i.inv}` : 'без номера';
+    const serPart = i.serial ? ` · зав. ${i.serial}` : '';
+    sub.textContent = `${invPart}${serPart} · ${i.branch}${i.date ? ' · '+i.date : ''}${i.rec && i.rec.loc ? ' · '+i.rec.loc : ''}`;
     div.appendChild(sub);
     div.addEventListener('click', () => openItem(i.key));
     list.appendChild(div);
@@ -238,6 +259,8 @@ function openItem(key) {
 }
 function refreshEditorMeta() {
   const it = find(currentKey); if (!it) return;
+  $('ed-serial').textContent = it.serial ? `Заводской номер: ${it.serial}` : '';
+  $('ed-serial').classList.toggle('hidden', !it.serial);
   $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + ` · ${it.branch}` + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
   $('ed-del').classList.toggle('hidden', !it.rec);
   $('ed-last').textContent = it.rec && it.rec.by ? `Последнее изменение: ${it.rec.by}, ${new Date(it.rec.ts).toLocaleString('ru-RU')}` : '';
@@ -294,14 +317,14 @@ $('ed-remove').onclick = () => {
 function openNew(prefInv) {
   hideAll(); $('hdr').classList.add('hidden'); show('notfound'); currentKey = null;
   $('nf-text').textContent = prefInv ? `Номер ${prefInv} не найден в списке. Добавить как новую позицию?` : 'Новая позиция вне списка.';
-  $('nf-inv').value = prefInv || ''; $('nf-name').value = ''; $('nf-date').value = todayMsk(); $('nf-loc').value = ''; $('nf-com').value = '';
+  $('nf-inv').value = prefInv || ''; $('nf-name').value = ''; $('nf-date').value = todayMsk(); $('nf-serial').value = ''; $('nf-loc').value = ''; $('nf-com').value = '';
   $('notfound').scrollIntoView({behavior:'smooth', block:'start'});
 }
 $('nf-cancel').onclick = () => hideAll();
 $('nf-save').onclick = () => withBusy(async () => {
   const name = $('nf-name').value.trim(); if (!name) { msg('Введите название'); return; }
-  await api('POST', '/items', {inv: $('nf-inv').value.trim(), name, date: $('nf-date').value.trim(),
-    loc: $('nf-loc').value.trim(), comment: $('nf-com').value.trim(), by: who()});
+  await api('POST', '/items', {inv: $('nf-inv').value.trim(), serial: $('nf-serial').value.trim(), name,
+    date: $('nf-date').value.trim(), loc: $('nf-loc').value.trim(), comment: $('nf-com').value.trim(), by: who()});
   hideAll(); await load(); msg('Добавлено');
 });
 $('addBtn').onclick = () => openNew('');
@@ -311,8 +334,12 @@ function doFind() {
   const n = norm(raw);
   const exact = ITEMS.find(i => i.inv && norm(i.inv) === n);
   if (exact) { openItem(exact.key); return; }
+  const exactSerial = ITEMS.filter(i => i.serial && serialNorm(i.serial) === n);
+  if (exactSerial.length === 1) { openItem(exactSerial[0].key); return; }
   renderList();
-  if (/^[\dA-Za-zА-Яа-я-]*\d[\dA-Za-zА-Яа-я-]{3,}$/.test(raw) && !ITEMS.some(i => norm(i.inv).includes(n) || i.name.toLowerCase().includes(n))) openNew(raw);
+  const hasMatch = ITEMS.some(i => norm(i.inv).includes(n) || i.name.toLowerCase().includes(n) ||
+    (i.serial && serialMatch(i.serial, raw)));
+  if (/^[\dA-Za-zА-Яа-я-]*\d[\dA-Za-zА-Яа-я-]{3,}$/.test(raw) && !hasMatch) openNew(raw);
 }
 $('findBtn').onclick = doFind;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doFind(); } });

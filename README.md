@@ -9,7 +9,8 @@
 ## Структура
 
 - `app.py` — сервер (Flask), API и экспорт в Excel
-- `seed.py` — загрузка позиций из `items.json` в базу (повторный запуск безопасен; у существующих позиций обновляет филиал)
+- `seed.py` — загрузка позиций из `items.json` в базу (повторный запуск безопасен; у существующих позиций обновляет только филиал, `serial` не трогает)
+- `import_serials.py` — импорт заводских номеров из выгрузки инвентарного списка в `items.serial`
 - `items.json` — исходные позиции с филиалом (`branch`); **в репозиторий не входит** (персональные данные), лежит только на сервере
 - `cleanup_before_today.py` — одноразовая очистка старых отметок (`records`), запускать вручную с `--apply`
 - `import_friday.py` — одноразовый импорт отметок за пятницу 18.12.2026 (список в скрипте), запускать вручную с `--apply`
@@ -20,7 +21,7 @@
 
 ## Сервер
 
-- `/opt/inventory` — git-репозиторий с кодом; рядом (не в git): `venv/`, `items.json`, `data/inventory.db`, `backups/`
+- `/opt/inventory` — git-репозиторий с кодом; рядом (не в git): `venv/`, `items.json`, `data/inventory.db`, `data/sources/`, `backups/`
 - Сервис: `systemctl status inventory`
 - Логи: `journalctl -u inventory`
 - Apache: `/etc/apache2/sites-available/samsemrod-inventory.conf`
@@ -48,16 +49,31 @@ scp items.json vps:/opt/inventory/items.json
 ssh vps 'chown www-data:www-data /opt/inventory/items.json && chmod 600 /opt/inventory/items.json && cd /opt/inventory && sudo -u www-data INV_DB=/opt/inventory/data/inventory.db ./venv/bin/python seed.py && systemctl restart inventory'
 ```
 
-Миграция схемы БД (колонка `branch`) выполняется автоматически при запуске приложения и `seed.py`; существующие отметки не затрагиваются.
+Миграция схемы БД (колонки `branch`, `serial`) выполняется автоматически при запуске приложения, `seed.py` и `import_serials.py`; существующие отметки не затрагиваются.
+
+## Заводские номера
+
+Исходный файл: `/opt/inventory/data/sources/Остатки_ОС_по_Валынец_М_В_на_28_05_2025_1.xlsx`
+(лист `Лист_1`, данные с 13-й строки: D — заводской номер, E — инвентарный номер). Файл в репозиторий не входит.
+
+Порядок обновления:
+1. Обновить код в `main` и перезапустить службу (миграция добавит колонку `serial`).
+2. Запустить импорт:
+
+```bash
+ssh vps 'cd /opt/inventory && sudo -u www-data INV_DB=/opt/inventory/data/inventory.db ./venv/bin/python import_serials.py "/opt/inventory/data/sources/Остатки_ОС_по_Валынец_М_В_на_28_05_2025_1.xlsx"'
+```
+
+Ожидаемая статистика при первом запуске: всего строк — 651, сопоставлено — 651, записано — 363, пропущено (прочерк/пусто) — 288, не найдено в базе — 0. Повторный запуск безопасен. `seed.py` при повторном запуске `serial` не перезаписывает.
 
 ## API
 
-- `GET /api/items` — активные позиции (удалённые скрыты) с отметками
-- `POST /api/items` — новая позиция; пустая `date` заменяется сегодняшней (Europe/Moscow)
+- `GET /api/items` — активные позиции (удалённые скрыты) с отметками и полем `serial` (строка, `''` если номера нет)
+- `POST /api/items` — новая позиция; необязательное поле `serial`; пустая `date` заменяется сегодняшней (Europe/Moscow)
 - `PATCH /api/items/<key>` — `{"branch": "..."}` из списка филиалов, изменение пишется в `item_log`
 - `DELETE /api/items/<key>` — мягкое удаление (`items.deleted_at`), отметка из `records` удаляется
 - `PUT /api/records/<key>`, `DELETE /api/records/<key>` — отметка позиции
-- `GET /api/export` — Excel без удалённых позиций, колонка «Филиал»; `?scope=accounting` — только позиции из ведомости (без старых списков и добавленных вручную)
+- `GET /api/export` — Excel без удалённых позиций, колонки «Заводской номер» (текстом, с ведущими нулями) и «Филиал»; `?scope=accounting` — только позиции из ведомости (без старых списков и добавленных вручную)
 
 ## Первичная установка (Ubuntu 20.04+)
 

@@ -12,7 +12,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
   key TEXT PRIMARY KEY, inv TEXT, name TEXT NOT NULL, date TEXT, cost REAL,
   prev_loc TEXT, wo INTEGER DEFAULT 0, src TEXT, added INTEGER DEFAULT 0,
-  branch TEXT DEFAULT 'не указано', deleted_at TEXT
+  branch TEXT DEFAULT 'не указано', deleted_at TEXT, serial TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS records (
   key TEXT PRIMARY KEY REFERENCES items(key) ON DELETE CASCADE,
@@ -47,6 +47,8 @@ def init_db():
         c.execute("ALTER TABLE items ADD COLUMN branch TEXT DEFAULT 'не указано'")
     if 'deleted_at' not in cols:  # мягкое удаление позиций
         c.execute("ALTER TABLE items ADD COLUMN deleted_at TEXT")
+    if 'serial' not in cols:  # заводской номер
+        c.execute("ALTER TABLE items ADD COLUMN serial TEXT DEFAULT ''")
     c.commit(); c.close()
 
 def now():
@@ -60,9 +62,10 @@ def item_row(r):
     if r['found'] is not None:
         rec = {'found': bool(r['found']), 'wo': bool(r['rwo']), 'loc': r['loc'] or '',
                'comment': r['comment'] or '', 'by': r['by_name'] or '', 'ts': r['ts']}
-    return {'key': r['key'], 'inv': r['inv'], 'name': r['name'], 'date': r['date'] or '',
-            'cost': r['cost'], 'prevLoc': r['prev_loc'] or '', 'wo': bool(r['wo']),
-            'src': r['src'] or '', 'added': bool(r['added']), 'branch': r['branch'] or 'не указано', 'rec': rec}
+    return {'key': r['key'], 'inv': r['inv'], 'serial': str(r['serial']) if r['serial'] is not None else '',
+            'name': r['name'], 'date': r['date'] or '', 'cost': r['cost'], 'prevLoc': r['prev_loc'] or '',
+            'wo': bool(r['wo']), 'src': r['src'] or '', 'added': bool(r['added']),
+            'branch': r['branch'] or 'не указано', 'rec': rec}
 
 SELECT_ITEMS = """
 SELECT i.*, r.found, r.wo AS rwo, r.loc, r.comment, r.by_name, r.ts
@@ -84,9 +87,10 @@ def add_item():
         return jsonify({'error': 'name required'}), 400
     key = 'new-' + datetime.datetime.now().strftime('%Y%m%d%H%M%S%f')
     date = (d.get('date') or '').strip() or today_msk()
+    serial = str(d.get('serial') or '').strip()
     con = db()
-    con.execute("INSERT INTO items(key,inv,name,date,cost,prev_loc,wo,src,added,branch) VALUES(?,?,?,?,?,?,?,?,1,?)",
-                (key, (d.get('inv') or '').strip(), name, date, None, '', 0, 'добавлено вручную',
+    con.execute("INSERT INTO items(key,inv,serial,name,date,cost,prev_loc,wo,src,added,branch) VALUES(?,?,?,?,?,?,?,?,?,1,?)",
+                (key, (d.get('inv') or '').strip(), serial, name, date, None, '', 0, 'добавлено вручную',
                  'не указано'))
     con.execute("INSERT INTO records(key,found,wo,loc,comment,by_name,ts) VALUES(?,1,0,?,?,?,?)",
                 (key, (d.get('loc') or '').strip(), (d.get('comment') or '').strip(), (d.get('by') or '').strip(), now()))
@@ -143,10 +147,10 @@ def delete_record(key):
     con.commit()
     return jsonify({'ok': True})
 
-EXPORT_HEAD = ['№', 'Оборудование', 'Инвентарный номер', 'Филиал', 'Дата принятия к учету', 'Стоимость',
-               'Найден', 'Списание (+)', 'Где находится (факт)', 'Комментарий', 'Дата проверки',
-               'Кто проверил', 'Источник отметки', 'Списание (прошлый год)',
-               'Где находилось (прошлый год)', 'Источник']
+EXPORT_HEAD = ['№', 'Оборудование', 'Инвентарный номер', 'Заводской номер', 'Филиал',
+               'Дата принятия к учету', 'Стоимость', 'Найден', 'Списание (+)', 'Где находится (факт)',
+               'Комментарий', 'Дата проверки', 'Кто проверил', 'Источник отметки',
+               'Списание (прошлый год)', 'Где находилось (прошлый год)', 'Источник']
 
 @app.get('/api/export')
 def export():
@@ -164,7 +168,7 @@ def export():
         own = rec is not None
         found = rec['found'] if own else (bool(it['prevLoc']) and not it['wo'])
         wo = rec['wo'] if own else it['wo']
-        ws.append([n, it['name'], it['inv'], it['branch'], it['date'], it['cost'],
+        ws.append([n, it['name'], it['inv'], it['serial'], it['branch'], it['date'], it['cost'],
                    'Да' if found else ('Нет' if own else ''),
                    '+' if wo else '',
                    rec['loc'] if own else '', rec['comment'] if own else '',
@@ -173,7 +177,7 @@ def export():
                    '+' if it['wo'] else '', it['prevLoc'], it['src']])
         if it['wo'] and not own: 
             for c in range(1, len(EXPORT_HEAD)+1): ws.cell(n+1, c).fill = red
-    widths = [6, 50, 18, 14, 16, 12, 10, 12, 30, 40, 18, 18, 16, 16, 30, 20]
+    widths = [6, 50, 18, 20, 14, 16, 12, 10, 12, 30, 40, 18, 18, 16, 16, 30, 20]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[ws.cell(1, i).column_letter].width = w
     ws.freeze_panes = 'A2'; ws.auto_filter.ref = ws.dimensions
