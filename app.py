@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS item_log (
 """
 
 BRANCHES = ['Филиал 1', 'Филиал 2', 'Филиал 3', 'Филиал 4', 'БМ', 'не указано']
+BRANCH_SHORT = {'Филиал 1': 'Ф1', 'Филиал 2': 'Ф2', 'Филиал 3': 'Ф3', 'Филиал 4': 'Ф4'}
 MSK = datetime.timezone(datetime.timedelta(hours=3))
 
 def db():
@@ -164,8 +165,8 @@ EXPORT_HEAD = ['№', 'Оборудование', 'Инвентарный ном
                'Списание (прошлый год)', 'Где находилось (прошлый год)', 'Источник']
 
 ACCOUNTING_HEAD = ['№ п/п', 'Основное средство', 'Инвентарный номер', 'Заводской номер',
-                   'Дата принятия к учету', 'Износ, %', 'Балансовая стоимость', 'Количество',
-                   'Где находится', 'Списание', 'Комментарий']
+                   'Филиал', 'Дата принятия к учету', 'Износ, %', 'Балансовая стоимость',
+                   'Количество', 'Где находится', 'Списание', 'Комментарий']
 
 def build_accounting_workbook(rows):
     wb = Workbook(); ws = wb.active; ws.title = 'Ведомость остатков ОС'
@@ -182,7 +183,8 @@ def build_accounting_workbook(rows):
         wo = rec['wo'] if own else it['wo']
         loc = (rec['loc'] if own and rec['loc'] else it['prevLoc']) or ''
         comment = rec['comment'] if own else ''
-        ws.append([n, it['name'], it['inv'] or None, it['serial'] or None, it['date'] or None, None,
+        ws.append([n, it['name'], it['inv'] or None, it['serial'] or None,
+                   BRANCH_SHORT.get(it['branch'], it['branch']), it['date'] or None, None,
                    it['cost'], 1, loc or None, '+' if wo else None, comment or None])
         for c in ws[n+1]:
             c.font = Font(name='Arial', size=8)
@@ -190,10 +192,10 @@ def build_accounting_workbook(rows):
             c.alignment = Alignment(wrap_text=True, vertical='top')
         ws.cell(n+1, 1).alignment = Alignment(horizontal='center', vertical='top')
         ws.cell(n+1, 4).number_format = '@'
-        ws.cell(n+1, 6).number_format = '0.00'
-        ws.cell(n+1, 7).number_format = '#,##0.00'
-        ws.cell(n+1, 8).number_format = '0'
-    widths = [8, 50, 18, 20, 16, 10, 16, 10, 30, 12, 32]
+        ws.cell(n+1, 7).number_format = '0.00'
+        ws.cell(n+1, 8).number_format = '#,##0.00'
+        ws.cell(n+1, 9).number_format = '0'
+    widths = [8, 50, 18, 20, 10, 16, 10, 16, 10, 30, 12, 32]
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[ws.cell(1, i).column_letter].width = w
     ws.freeze_panes = 'A2'
