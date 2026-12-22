@@ -73,7 +73,6 @@ dialog button{width:100%;margin-top:8px}
   <section id="editor" class="card hidden">
     <div id="ed-status" class="badge">Не отмечено</div>
     <div class="name" id="ed-name"></div>
-    <div class="muted" id="ed-serial"></div>
     <div class="muted" id="ed-meta"></div>
     <div class="muted" id="ed-prev"></div>
     <div class="muted" id="ed-last"></div>
@@ -87,6 +86,9 @@ dialog button{width:100%;margin-top:8px}
       <option>БМ</option>
       <option>не указано</option>
     </select>
+
+    <label for="ed-serial">Заводской номер</label>
+    <input id="ed-serial" autocomplete="off" placeholder="если есть">
 
     <div class="grid2" style="margin-top:12px">
       <button id="btn-found" class="toggle" aria-pressed="false">Найден</button>
@@ -251,6 +253,7 @@ function openItem(key) {
   const e = eff(it); draft = {found: e.found, wo: e.wo};
   $('ed-name').textContent = it.name;
   $('ed-branch').value = it.branch;
+  $('ed-serial').value = it.serial || '';
   $('ed-prev').textContent = (it.prevLoc ? `Прошлый год: ${it.prevLoc}` : '') + (it.wo ? ' · в прошлом году отмечено к списанию' : '') + (isPrev(it) ? ' · уже проверено в прошлом году' : '');
   $('ed-loc').value = it.rec ? it.rec.loc : ''; $('ed-com').value = it.rec ? it.rec.comment : '';
   refreshEditorMeta();
@@ -259,8 +262,6 @@ function openItem(key) {
 }
 function refreshEditorMeta() {
   const it = find(currentKey); if (!it) return;
-  $('ed-serial').textContent = it.serial ? `Заводской номер: ${it.serial}` : '';
-  $('ed-serial').classList.toggle('hidden', !it.serial);
   $('ed-meta').textContent = (it.inv ? `Инв. № ${it.inv}` : 'без инв. номера') + ` · ${it.branch}` + (it.date ? ` · принят ${it.date}` : '') + (it.cost ? ` · ${Number(it.cost).toLocaleString('ru-RU')} ₽` : '');
   $('ed-del').classList.toggle('hidden', !it.rec);
   $('ed-last').textContent = it.rec && it.rec.by ? `Последнее изменение: ${it.rec.by}, ${new Date(it.rec.ts).toLocaleString('ru-RU')}` : '';
@@ -304,6 +305,18 @@ $('ed-branch').onchange = async () => {
     it.branch = branch; refreshEditorMeta(); renderList(); msg('Филиал сохранён');
   } catch (e) {
     $('ed-branch').value = prev; msg('Не удалось сохранить филиал');
+  }
+};
+$('ed-serial').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+$('ed-serial').onchange = async () => {
+  const it = find(currentKey); if (!it) return;
+  const serial = $('ed-serial').value.trim(), prev = it.serial || '';
+  if (serial === prev) return;
+  try {
+    await api('PATCH', '/items/' + encodeURIComponent(currentKey), {serial, by: who()});
+    it.serial = serial; renderList(); msg('Заводской номер сохранён');
+  } catch (e) {
+    $('ed-serial').value = prev; msg('Не удалось сохранить заводской номер');
   }
 };
 $('ed-remove').onclick = () => {
